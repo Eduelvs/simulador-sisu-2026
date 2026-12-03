@@ -86,6 +86,17 @@ footer p{margin:0 0 8px;max-width:80ch}
 <label>Matemática<input id="n3" type="number" inputmode="decimal" min="0" max="1000" step="0.1" placeholder="ex.: 610"></label>
 <label>Redação<input id="n4" type="number" inputmode="decimal" min="0" max="1000" step="1" placeholder="ex.: 880"></label>
 <label>Estado<select id="uf"><option value="">Brasil todo</option></select></label>
+<label class="full">Modalidade<select id="mod">
+<option value="">Ampla concorrência</option>
+<option value="0">Escola pública</option>
+<option value="1">Escola pública + renda até 1 salário mínimo por pessoa</option>
+<option value="2">Escola pública + pretos, pardos ou indígenas</option>
+<option value="3">Escola pública + pretos, pardos ou indígenas + renda até 1 SM</option>
+<option value="4">Escola pública + quilombolas</option>
+<option value="5">Escola pública + quilombolas + renda até 1 SM</option>
+<option value="6">Escola pública + pessoa com deficiência</option>
+<option value="7">Escola pública + pessoa com deficiência + renda até 1 SM</option>
+</select></label>
 </div>
 <div class="btns"><button type="button" class="pri" id="ex">Usar notas de exemplo</button><button type="button" id="lp">Limpar</button></div>
 </form>
@@ -112,7 +123,7 @@ footer p{margin:0 0 8px;max-width:80ch}
 
 <footer class="band"><div class="wrap">
 <p><b>De onde vêm os dados:</b> relatórios oficiais do MEC do SISU 2026, com os pesos e notas mínimas de cada curso (Vagas ofertadas) e a nota de corte final da chamada regular (Inscrições e notas de corte).</p>
-<p>A nota de corte usada é a de <b>ampla concorrência</b>. Quem tem direito a cota concorre primeiro na ampla e depois nas vagas reservadas, então pode ter ainda mais chances. Quando o curso tem duas entradas (1º e 2º semestre), aparece a menor nota de corte.</p>
+<p><b>Modalidades:</b> são as cotas da Lei de Cotas (renda “baixa” = até 1 salário mínimo por pessoa da família). Quem escolhe uma cota concorre primeiro na ampla e depois nas vagas reservadas, então vale a menor das duas notas de corte. Faculdades estaduais costumam ter cotas próprias, com outras regras: nelas o simulador usa a ampla. Quando o curso tem duas entradas (1º e 2º semestre), aparece a menor nota de corte. Na matrícula, a cota precisa ser comprovada com documentos.</p>
 <p>As notas de corte mudam todo ano: isto é uma estimativa, não garantia. Este simulador não é o site oficial do SISU (acessounico.mec.gov.br).</p>
 </div></footer>
 
@@ -130,14 +141,19 @@ let D=null,R=[],shown=40,lastCount=null;
 const ins=[0,1,2,3,4].map(i=>$('n'+i));
 
 function notas(){const v=ins.map(e=>e.value===''?null:Number(e.value));return v.every(x=>x!==null&&x>=0&&x<=1000)?v:null}
-function save(){try{localStorage.setItem('sisu-notas',JSON.stringify({n:ins.map(e=>e.value),uf:$('uf').value}))}catch(e){}}
-function restore(){try{const s=JSON.parse(localStorage.getItem('sisu-notas')||'null');if(s){s.n.forEach((v,i)=>ins[i].value=v);$('uf').value=s.uf||''}}catch(e){}}
+function save(){try{localStorage.setItem('sisu-notas',JSON.stringify({n:ins.map(e=>e.value),uf:$('uf').value,mod:$('mod').value}))}catch(e){}}
+function restore(){try{const s=JSON.parse(localStorage.getItem('sisu-notas')||'null');if(s){s.n.forEach((v,i)=>ins[i].value=v);$('uf').value=s.uf||'';$('mod').value=s.mod||''}}catch(e){}}
 
 function calc(n){
-  const uf=$('uf').value;
+  const uf=$('uf').value,mod=$('mod').value;
   R=D.rows.map((r,i)=>{
-    const [c,ies,cid,u,t,g,w,mn,mm,corte,vagas,insc]=r;
+    const [c,ies,cid,u,t,g,w,mn,mm,ac,vagas,insc,cotas]=r;
     if(uf&&D.ufs[u]!==uf) return null;
+    let corte=ac,src='ac';
+    if(mod!==''){const cv=cotas[+mod];
+      if(cv===-1) src='semcota';
+      else if(cv===0){corte=0;src='sobrou'}
+      else if(!ac||cv<ac){corte=cv;src='cota'}}
     const ww=w.some(x=>x>0)?w:[1,1,1,1,1];
     const sw=ww.reduce((a,b)=>a+b,0);
     const media=n.reduce((a,x,k)=>a+x*ww[k],0)/sw;
@@ -146,7 +162,7 @@ function calc(n){
     else if(!corte||media>=corte) st='ok';
     else if(corte-media<=15) st='perto';
     else st='nao';
-    return {i,c,ies,cid,u,t,g,w,corte,vagas,media,st,folga:corte?media-corte:999};
+    return {i,c,ies,cid,u,t,g,w,corte,src,vagas,media,st,folga:corte?media-corte:999};
   }).filter(Boolean);
 }
 
@@ -157,7 +173,7 @@ function placar(n){
   const simples=n.reduce((a,b)=>a+b,0)/5;
   const melhor=R.length?Math.max(...R.map(x=>x.media)):simples;
   const onde=$('uf').value?'em '+esc($('uf').value):'no Brasil';
-  $('pl').innerHTML=`<p class="lbl">Você passaria em</p><div class="big${lastCount!==ok.length?' pulse':''}">${ok.length.toLocaleString('pt-BR')}</div><p class="lbl">opções de curso ${onde}</p><p class="sub">${nomes.size} cursos diferentes em ${fac.size} faculdades. E tá perto (até 15 pontos) em mais ${perto}.</p><div class="media"><span class="pill">Média simples: ${fmt(simples)}</span><span class="pill">Sua maior média com pesos: ${fmt(melhor)}</span></div>`;
+  $('pl').innerHTML=`<p class="lbl">Você passaria em</p><div class="big${lastCount!==ok.length?' pulse':''}">${ok.length.toLocaleString('pt-BR')}</div><p class="lbl">opções de curso ${onde}</p><p class="sub" style="margin-top:2px">Modalidade: ${esc($('mod').selectedOptions[0].text)}</p><p class="sub">${nomes.size} cursos diferentes em ${fac.size} faculdades. E tá perto (até 15 pontos) em mais ${perto}.</p><div class="media"><span class="pill">Média simples: ${fmt(simples)}</span><span class="pill">Sua maior média com pesos: ${fmt(melhor)}</span></div>`;
   lastCount=ok.length;
   vale(n,simples);
 }
@@ -194,8 +210,10 @@ function lista(){
   $('lista').innerHTML=head+L.slice(0,shown).map(x=>{
     const [sg,nm]=D.ies[x.ies].split('|');
     const dif=x.corte?(x.folga>=0?'+':'−')+fmt(Math.abs(x.folga)):'sobrou vaga';
+    const nota={cota:'Nota de corte da cota',ac:'Nota de corte',semcota:'Nota de corte (ampla)',sobrou:'Nota de corte da cota'}[x.src];
+    const obs=x.src==='semcota'?'<div class="pesos">Essa faculdade não tem essa cota da Lei de Cotas (pode ter cotas próprias): usamos a ampla.</div>':x.src==='sobrou'?'<div class="pesos">Nessa cota sobrou vaga em 2026: ninguém ficou de fora por nota.</div>':'';
     const pw=x.w.map((p,k)=>AREAS[k]+' '+String(p).replace('.',',')).join(' · ');
-    return `<article class="item"><div><h3>${esc(cap(D.cursos[x.c]))}</h3><div class="meta"><b>${esc(sg)}</b> · ${esc(D.cidades[x.cid])}/${esc(D.ufs[x.u])} · ${esc(TURNO[x.t]||'')} · ${esc(GRAU[x.g]||'')}</div><span class="st ${x.st}">${ST[x.st]}${x.st==='min'?'':' ('+dif+')'}</span></div><div class="nums">Sua média aqui: <b>${fmt(x.media)}</b><br>Nota de corte: <b>${x.corte?fmt(x.corte):'—'}</b></div><div class="pesos" title="${esc(nm)}">Pesos: ${esc(pw)}</div></article>`;
+    return `<article class="item"><div><h3>${esc(cap(D.cursos[x.c]))}</h3><div class="meta"><b>${esc(sg)}</b> · ${esc(D.cidades[x.cid])}/${esc(D.ufs[x.u])} · ${esc(TURNO[x.t]||'')} · ${esc(GRAU[x.g]||'')}</div><span class="st ${x.st}">${ST[x.st]}${x.st==='min'?'':' ('+dif+')'}</span></div><div class="nums">Sua média aqui: <b>${fmt(x.media)}</b><br>${nota}: <b>${x.corte?fmt(x.corte):'—'}</b></div><div class="pesos" title="${esc(nm)}">Pesos: ${esc(pw)}</div>${obs}</article>`;
   }).join('');
   $('mais').hidden=L.length<=shown;
   $('mais').textContent=`Mostrar mais (${(L.length-shown).toLocaleString('pt-BR')} restantes)`;
@@ -205,6 +223,7 @@ function tudo(){const n=notas();save();if(!D)return;if(n)calc(n);else R=[];placa
 
 ins.forEach(e=>e.addEventListener('input',tudo));
 $('uf').addEventListener('change',tudo);
+$('mod').addEventListener('change',tudo);
 $('q').addEventListener('input',()=>{shown=40;lista()});
 $('so').addEventListener('change',()=>{shown=40;lista()});
 $('ord').addEventListener('change',()=>{shown=40;lista()});
